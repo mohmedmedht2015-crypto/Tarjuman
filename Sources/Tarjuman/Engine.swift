@@ -172,7 +172,7 @@ final class Model: ObservableObject {
         running = true; startedAt = Date().addingTimeInterval(-754); level = 0.45
     }
 
-    /// Saves the conversation as a Markdown file in ~/Documents/Tarjuman and returns its URL.
+    /// Saves the conversation as a Markdown file in ~/Downloads/Tarjuman and returns its URL.
     func exportTranscript() -> URL? {
         guard !lines.isEmpty else { return nil }
         let df = DateFormatter(); df.locale = Locale(identifier: "en_US_POSIX")
@@ -187,10 +187,12 @@ final class Model: ObservableObject {
             if !sameLanguage, let ar = l.arabic { md += "\(ar)\n" }
             md += "\n"
         }
-        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Tarjuman")
+        // Real ~/Downloads (also inside the App Store sandbox, via the downloads entitlement).
+        let home = getpwuid(getuid()).flatMap { String(validatingCString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
+        let dir = URL(fileURLWithPath: home).appendingPathComponent("Downloads/Tarjuman")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("Meeting \(df.string(from: start)).txt")
-        do { try md.write(to: url, atomically: true, encoding: .utf8); return url } catch { status = L("ماقدرتش أحفظ الملف في Documents › Tarjuman. اتأكد إن فيه مساحة على الماك وجرّب تاني.", "Couldn't save the file to Documents › Tarjuman. Make sure your Mac has free space and try again."); return nil }
+        do { try md.write(to: url, atomically: true, encoding: .utf8); return url } catch { status = L("ماقدرتش أحفظ الملف في Downloads › Tarjuman. اتأكد إن فيه مساحة على الماك وجرّب تاني.", "Couldn't save the file to Downloads › Tarjuman. Make sure your Mac has free space and try again."); return nil }
     }
 
     func copyTranscript() {
@@ -397,5 +399,61 @@ final class Engine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Senda
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         let cb = onStreamStopped
         DispatchQueue.main.async { cb?() }
+    }
+}
+
+/// Work terms the translator gets wrong (e.g. "sprint" → «العدو»). English → Arabic only.
+/// Each term is swapped for a token the model leaves alone, then put back in Arabic.
+enum Glossary {
+    static let terms: [(pattern: String, ar: String)] = [
+        ("sprints?", "سبرنت"),
+        ("stand-?ups?", "ستاند أب"),
+        ("retros?|retrospectives?", "ريترو"),
+        ("backlogs?", "باكلوج"),
+        ("onboarding", "أونبوردنج"),
+        ("check-?out", "الدفع"),
+        ("MVPs?", "MVP"),
+        ("pull requests?|PRs?", "طلب دمج (PR)"),
+        ("QA", "QA"),
+        ("UX", "UX"),
+        ("UI", "UI"),
+        ("Figma", "فيجما"),
+        ("Jira", "جيرا"),
+    ]
+
+    static func protect(_ text: String) -> (String, [String: String]) {
+        var out = text, map: [String: String] = [:]
+        for (i, t) in terms.enumerated() {
+            guard let re = try? NSRegularExpression(pattern: "\\b(" + t.pattern + ")\\b", options: [.caseInsensitive]) else { continue }
+            let token = "XQ\(i + 1)"
+            let range = NSRange(out.startIndex..., in: out)
+            if re.firstMatch(in: out, range: range) != nil {
+                out = re.stringByReplacingMatches(in: out, range: range, withTemplate: token)
+                map[token] = t.ar
+            }
+        }
+        return (out, map)
+    }
+
+    static func restore(_ text: String, _ map: [String: String]) -> String {
+        var out = text
+        for (token, ar) in map {
+            let definite = !ar.unicodeScalars.contains { $0.isASCII && CharacterSet.letters.contains($0) } && !ar.hasPrefix("ال")
+            // Arabic prefixes the model puts before the token: لل / ل / بال / ب / ال
+            if definite, let re = try? NSRegularExpression(pattern: "(^|\\s)(لل|ل|بال|ب|ال) " + token) {
+                // "ل XQ1" → "للسبرنت", only when the prefix is a word on its own
+                let ns = out as NSString
+                var result = "", last = 0
+                for m in re.matches(in: out, range: NSRange(location: 0, length: ns.length)) {
+                    let p = ns.substring(with: m.range(at: 2))
+                    let joined = ["لل": "لل", "ل": "لل", "بال": "بال", "ب": "بال", "ال": "ال"][p] ?? p
+                    result += ns.substring(with: NSRange(location: last, length: m.range.location - last)) + ns.substring(with: m.range(at: 1)) + joined + ar
+                    last = m.range.location + m.range.length
+                }
+                out = result + ns.substring(from: last)
+            }
+            out = out.replacingOccurrences(of: token, with: ar)
+        }
+        return out
     }
 }

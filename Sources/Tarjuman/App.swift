@@ -55,8 +55,11 @@ struct ContentView: View {
             let pending = await MainActor.run { model.newPending() }
             for await line in pending {
                 if Task.isCancelled { break }
-                if let r = try? await session.translate(line.english) {
-                    await MainActor.run { model.setArabic(line.id, r.targetText) }
+                let useGlossary = await MainActor.run { model.sourceLanguage.languageCode == "en" && model.targetLanguage.languageCode == "ar" }
+                let (text, map) = useGlossary ? Glossary.protect(line.english) : (line.english, [:])
+                if let r = try? await session.translate(text) {
+                    let out = Glossary.restore(r.targetText, map)
+                    await MainActor.run { model.setArabic(line.id, out) }
                 }
             }
         }
@@ -76,7 +79,7 @@ struct ContentView: View {
                     .foregroundStyle(model.includeMic ? T.mint : T.ink)
                 IconButton(symbol: "textformat.size.smaller", help: L("تصغير الخط", "Smaller text")) { model.fontSize = max(14, model.fontSize - 2) }
                 IconButton(symbol: "textformat.size.larger", help: L("تكبير الخط", "Larger text")) { model.fontSize = min(40, model.fontSize + 2) }
-                IconButton(symbol: "square.and.arrow.down", help: L("احفظ الكلام كملف (Documents › Tarjuman)", "Save as a file (Documents › Tarjuman)")) {
+                IconButton(symbol: "square.and.arrow.down", help: L("احفظ الكلام كملف (Downloads › Tarjuman)", "Save as a file (Downloads › Tarjuman)")) {
                     if let url = model.exportTranscript() { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 }
                 .disabled(model.lines.isEmpty)

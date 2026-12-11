@@ -6,11 +6,14 @@
 <key>CFBundleIdentifier</key><string>com.momedhat.tarjuman</string>
 <key>CFBundleExecutable</key><string>Tarjuman</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.3.1</string>
-<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>1.4</string>
+<key>CFBundleVersion</key><string>7</string>
 <key>LSMinimumSystemVersion</key><string>26.4</string>
 <key>CFBundleIconFile</key><string>Tarjuman</string>
 <key>LSUIElement</key><false/>
+<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+<key>ITSAppUsesNonExemptEncryption</key><false/>
+<key>NSHumanReadableCopyright</key><string>© 2026 Mohammad Medhat</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>ar</string></array>
 <key>NSSpeechRecognitionUsageDescription</key><string>يحوّل كلام الميتنج إلى نص على جهازك فقط.</string>
