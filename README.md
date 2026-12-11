@@ -32,9 +32,8 @@ brew install --cask mohmedmedht2015-crypto/tarjuman/tarjuman
 
 1. Download **Tarjuman.zip** from the [latest release](../../releases/latest).
 2. Open the zip and drag **Tarjuman** into your **Applications** folder.
-3. Open Tarjuman. macOS will say it can't verify the developer, because the app is not notarized. Click **Done**.
-4. Go to **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to Tarjuman.
-5. Press **Start** in Tarjuman. Allow **Screen & System Audio Recording** when macOS asks, then quit and reopen the app.
+3. Open Tarjuman. It's signed and notarized by Apple, so it opens like any other app.
+4. Press **Start translating**. Allow **Screen & System Audio Recording** when macOS asks, then quit and reopen the app.
 
 The first time you pick a language, macOS downloads it once.
 
@@ -66,7 +65,7 @@ Needs Xcode 26.4 or newer. Set `SIGN_ID` to your signing identity if you have on
 
 ترجمان بيسمع أي صوت طالع من الماك (ميتنج، فيديو، أي حاجة) حتى لو لابس سماعة، ويكتبلك الكلام وترجمته في شباك صغير فوق كل البرامج. مجاني، وكله شغال على جهازك، ومش بيسجّل حاجة.
 
-**التثبيت:** نزّل Tarjuman.zip من صفحة Releases، وافتحه، واسحب البرنامج لفولدر Applications. أول مرة تفتحه، روح System Settings › Privacy & Security ودوس **Open Anyway**. ولما تدوس «ابدأ الترجمة»، وافق على إذن تسجيل الشاشة والصوت، واقفل البرنامج وافتحه تاني.
+**التثبيت:** نزّل Tarjuman.zip من صفحة Releases، وافتحه، واسحب البرنامج لفولدر Applications. افتحه عادي، فهو موقّع وموثّق من Apple. ولما تدوس «ابدأ الترجمة»، وافق على إذن تسجيل الشاشة والصوت، واقفل البرنامج وافتحه تاني.
 
 محتاج ماك بمعالج Apple (M1 أو أحدث) و macOS 26.4 أو أحدث.
 
