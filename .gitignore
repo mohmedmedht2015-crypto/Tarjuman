@@ -1,0 +1,4 @@
+.build/
+*.b64
+.DS_Store
+.playwright-mcp/
