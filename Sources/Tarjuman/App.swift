@@ -35,7 +35,7 @@ struct ContentView: View {
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(Capsule().fill(Color.orange.opacity(0.22)))
                     .padding(.horizontal, 16).padding(.top, 6)
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .environment(\.layoutDirection, UI.dir)
             }
             footer
         }
@@ -50,7 +50,7 @@ struct ContentView: View {
         .onHover { hover = $0 }
         .translationTask(model.config) { session in
             do { try await session.prepareTranslation() } catch {
-                await MainActor.run { model.status = "محتاج أنزّل ملف الترجمة للغة دي مرة واحدة. اتأكد من النت وجرّب تاني." }
+                await MainActor.run { model.status = L("محتاج أنزّل ملف الترجمة للغة دي مرة واحدة. اتأكد من النت وجرّب تاني.", "I need to download the translation files for this language once. Check your internet and try again.") }
             }
             let pending = await MainActor.run { model.newPending() }
             for await line in pending {
@@ -71,18 +71,18 @@ struct ContentView: View {
             LanguageChip(model: model)
             Spacer(minLength: 4)
             HStack(spacing: 2) {
-                IconButton(symbol: "minus", help: "إخفاء الشباك (رجّعه من أيقونة المنيو بار)") { Win.panel?.orderOut(nil) }
-                IconButton(symbol: model.includeMic ? "mic.fill" : "mic.slash", help: model.includeMic ? "بيسمع صوتك كمان (اقفلها لو مش لابس سماعة)" : "اسمع صوتي كمان") { model.includeMic.toggle() }
+                IconButton(symbol: "minus", help: L("إخفاء الشباك (رجّعه من أيقونة المنيو بار)", "Hide window (bring it back from the menu bar icon)")) { Win.panel?.orderOut(nil) }
+                IconButton(symbol: model.includeMic ? "mic.fill" : "mic.slash", help: model.includeMic ? L("بيسمع صوتك كمان (اقفلها لو مش لابس سماعة)", "Also hearing your voice (turn off if you're not wearing headphones)") : L("اسمع صوتي كمان", "Also hear my voice")) { model.includeMic.toggle() }
                     .foregroundStyle(model.includeMic ? T.mint : T.ink)
-                IconButton(symbol: "textformat.size.smaller", help: "تصغير الخط") { model.fontSize = max(14, model.fontSize - 2) }
-                IconButton(symbol: "textformat.size.larger", help: "تكبير الخط") { model.fontSize = min(40, model.fontSize + 2) }
-                IconButton(symbol: "square.and.arrow.down", help: "احفظ الكلام كملف (Documents › Tarjuman)") {
+                IconButton(symbol: "textformat.size.smaller", help: L("تصغير الخط", "Smaller text")) { model.fontSize = max(14, model.fontSize - 2) }
+                IconButton(symbol: "textformat.size.larger", help: L("تكبير الخط", "Larger text")) { model.fontSize = min(40, model.fontSize + 2) }
+                IconButton(symbol: "square.and.arrow.down", help: L("احفظ الكلام كملف (Documents › Tarjuman)", "Save as a file (Documents › Tarjuman)")) {
                     if let url = model.exportTranscript() { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 }
                 .disabled(model.lines.isEmpty)
-                IconButton(symbol: "doc.on.doc", help: "انسخ الكلام كله") { model.copyTranscript() }
+                IconButton(symbol: "doc.on.doc", help: L("انسخ الكلام كله", "Copy everything")) { model.copyTranscript() }
                     .disabled(model.lines.isEmpty)
-                IconButton(symbol: "trash", help: "امسح الكلام") { withAnimation { model.clear() } }
+                IconButton(symbol: "trash", help: L("امسح الكلام", "Clear")) { withAnimation { model.clear() } }
                     .disabled(model.lines.isEmpty)
             }
             .opacity(hover ? 1 : 0.55)
@@ -91,7 +91,7 @@ struct ContentView: View {
         .padding(.leading, 14).padding(.trailing, 14)
         .padding(.top, 14).padding(.bottom, 12)
         .background(DragArea())
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, UI.dir)
     }
 
     private var transcript: some View {
@@ -135,7 +135,7 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     Image(systemName: model.running ? "stop.fill" : "waveform")
                         .font(.system(size: 13, weight: .bold))
-                    Text(model.running ? "إيقاف" : "ابدأ الترجمة")
+                    Text(model.running ? L("إيقاف", "Stop") : L("ابدأ الترجمة", "Start translating"))
                         .font(.system(size: 14, weight: .semibold))
                 }
                 .padding(.horizontal, 22).frame(height: 38)
@@ -172,14 +172,14 @@ struct LineView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             if line.mine {
-                Text("أنا").font(.system(size: 11, weight: .bold)).foregroundStyle(T.mint)
+                Text(L("أنا", "Me")).font(.system(size: 11, weight: .bold)).foregroundStyle(T.mint)
                     .frame(maxWidth: .infinity, alignment: model.targetIsRTL ? .trailing : .leading)
             }
             Group {
                 if let ar = line.arabic {
                     Text(ar)
                 } else {
-                    Text("بيترجم…").foregroundStyle(T.ink3)
+                    Text(L("بيترجم…", "Translating…")).foregroundStyle(T.ink3)
                 }
             }
             .font(.system(size: model.fontSize, weight: isLatest ? .semibold : .regular))
@@ -219,7 +219,7 @@ struct StatusPill: View {
                         .environment(\.layoutDirection, .leftToRight)
                 }
             } else {
-                Text("ترجمان").font(.system(size: 13, weight: .semibold)).foregroundStyle(T.ink)
+                Text(L("ترجمان", "Tarjuman")).font(.system(size: 13, weight: .semibold)).foregroundStyle(T.ink)
             }
         }
         .padding(.horizontal, 10).frame(height: 28)
@@ -266,9 +266,9 @@ struct LanguageChip: View {
                 }
             } label: { chipLabel(short(model.source)) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("لغة الكلام")
+            .help(L("لغة الكلام", "Spoken language"))
 
-            Image(systemName: "arrow.left")
+            Image(systemName: UI.ar ? "arrow.left" : "arrow.right")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(T.ink3)
 
@@ -278,7 +278,7 @@ struct LanguageChip: View {
                 }
             } label: { chipLabel(short(model.target)) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("اترجم لـ")
+            .help(L("اترجم لـ", "Translate to"))
         }
         .padding(.horizontal, 6).frame(height: 28)
         .background(Capsule().fill(T.chip))
@@ -310,11 +310,11 @@ struct EmptyStateView: View {
                     .foregroundStyle(running ? T.mint : T.ink2)
                     .symbolEffect(.pulse, isActive: running)
             }
-            Text(status.isEmpty ? (running ? "مستني حد يتكلم…" : "شغّل الميتنج واضغط «ابدأ الترجمة»") : status)
+            Text(status.isEmpty ? (running ? L("مستني حد يتكلم…", "Waiting for someone to speak…") : L("شغّل الميتنج واضغط «ابدأ الترجمة»", "Join your meeting and press “Start translating”")) : status)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(T.ink)
                 .multilineTextAlignment(.center)
-            Text("بيسمع صوت الجهاز حتى مع السماعة · كله على جهازك")
+            Text(L("بيسمع صوت الجهاز حتى مع السماعة · كله على جهازك", "Hears your Mac's audio, even with headphones · Everything stays on your Mac"))
                 .font(.system(size: 12))
                 .foregroundStyle(T.ink3)
                 .multilineTextAlignment(.center)
@@ -431,7 +431,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 560, height: 340),
                         styleMask: [.titled, .closable, .resizable, .nonactivatingPanel, .fullSizeContentView],
                         backing: .buffered, defer: false)
-        panel.title = "ترجمان"
+        panel.title = L("ترجمان", "Tarjuman")
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { panel.standardWindowButton(b)?.isHidden = true }
@@ -458,13 +458,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if UserDefaults.standard.bool(forKey: "demo") { MainActor.assumeIsolated { model.loadDemo() } }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "captions.bubble", accessibilityDescription: "ترجمان")
+        statusItem.button?.image = NSImage(systemSymbolName: "captions.bubble", accessibilityDescription: L("ترجمان", "Tarjuman"))
         let menu = NSMenu()
-        menu.addItem(withTitle: "إظهار الشباك", action: #selector(showPanel), keyEquivalent: "")
-        menu.addItem(withTitle: "إخفاء الشباك", action: #selector(hidePanel), keyEquivalent: "")
-        menu.addItem(withTitle: "ابدأ / إيقاف", action: #selector(toggle), keyEquivalent: "")
+        menu.addItem(withTitle: L("إظهار الشباك", "Show window"), action: #selector(showPanel), keyEquivalent: "")
+        menu.addItem(withTitle: L("إخفاء الشباك", "Hide window"), action: #selector(hidePanel), keyEquivalent: "")
+        menu.addItem(withTitle: L("ابدأ / إيقاف", "Start / Stop"), action: #selector(toggle), keyEquivalent: "")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "خروج", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: L("أبلغ عن مشكلة أو اقترح فكرة…", "Report a problem or suggest an idea…"), action: #selector(feedback), keyEquivalent: "")
+        menu.addItem(withTitle: L("دوّر على نسخة أحدث", "Check for updates"), action: #selector(updates), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: L("خروج", "Quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         for i in menu.items where i.action != #selector(NSApplication.terminate(_:)) { i.target = self }
         statusItem.menu = menu
     }
@@ -473,6 +476,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless(); return false
     }
 
+    @objc func feedback() { NSWorkspace.shared.open(URL(string: "https://github.com/mohmedmedht2015-crypto/Tarjuman/issues/new/choose")!) }
+    @objc func updates() { NSWorkspace.shared.open(URL(string: "https://github.com/mohmedmedht2015-crypto/Tarjuman/releases/latest")!) }
     @objc func showPanel() { panel.orderFrontRegardless() }
     @objc func hidePanel() { panel.orderOut(nil) }
     @objc func toggle() { MainActor.assumeIsolated { model.toggle() } }
@@ -487,7 +492,7 @@ enum Main {
         app.setActivationPolicy(.regular)
         let main = NSMenu(); let item = NSMenuItem(); main.addItem(item)
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "خروج من ترجمان", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: L("خروج من ترجمان", "Quit Tarjuman"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.submenu = appMenu
         app.mainMenu = main
         app.run()

@@ -14,8 +14,19 @@
 - Around 20 languages to listen to and to translate into, including English, Arabic, French, German, Spanish, Turkish, Chinese and Japanese.
 - The window hides itself from screen sharing.
 - Save the whole conversation as a .txt file (Documents › Tarjuman) or copy it, any time.
+- Optional: turn on the mic button to also capture your own voice, marked as “Me” in the transcript.
+- If listening stops (your Mac sleeps, you plug in a display), it starts again on its own.
+- The interface follows your Mac's language: Arabic or English.
 
 ## Install
+
+**With Homebrew:**
+
+```sh
+brew install --cask mohmedmedht2015-crypto/tarjuman/tarjuman
+```
+
+**Or download it:**
 
 **Needs:** a Mac with Apple silicon (M1 or newer) and macOS 26.4 or newer.
 
@@ -34,6 +45,10 @@ The first time you pick a language, macOS downloads it once.
 - **Move:** drag the top bar. **Resize:** drag the corner at the bottom right.
 - **Save:** the download button saves the conversation to Documents › Tarjuman. The copy button copies it.
 - **Hide:** the **–** button. Click the Dock icon or the menu bar icon to bring it back.
+
+## Feedback
+
+Something not working, or an idea? [Open an issue](../../issues/new/choose), or use **Report a problem** in Tarjuman's menu bar icon. No GitHub account? Message me at **@mdesigner07** on X, LinkedIn or Instagram.
 
 ## Build from source
 
@@ -54,6 +69,8 @@ Needs Xcode 26.4 or newer. Set `SIGN_ID` to your signing identity if you have on
 **التثبيت:** نزّل Tarjuman.zip من صفحة Releases، وافتحه، واسحب البرنامج لفولدر Applications. أول مرة تفتحه، روح System Settings › Privacy & Security ودوس **Open Anyway**. ولما تدوس «ابدأ الترجمة»، وافق على إذن تسجيل الشاشة والصوت، واقفل البرنامج وافتحه تاني.
 
 محتاج ماك بمعالج Apple (M1 أو أحدث) و macOS 26.4 أو أحدث.
+
+**فيه مشكلة أو عندك فكرة؟** افتح [Issue](../../issues/new/choose)، أو دوس «أبلغ عن مشكلة» من أيقونة ترجمان فوق في المنيو بار. معندكش حساب GitHub؟ ابعتلي على **@mdesigner07** في X أو لينكد إن أو إنستجرام.
 
 ## License
 

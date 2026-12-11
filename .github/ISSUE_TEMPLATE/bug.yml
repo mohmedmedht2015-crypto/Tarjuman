@@ -1,0 +1,31 @@
+name: "Something isn't working · فيه مشكلة"
+description: "Tell me what went wrong · قولّي إيه اللي حصل"
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happened? · إيه اللي حصل؟"
+      description: "What did you expect, and what did you see instead? · كنت متوقع إيه، وظهرلك إيه؟"
+    validations:
+      required: true
+  - type: input
+    id: langs
+    attributes:
+      label: "Languages · اللغات"
+      placeholder: "English → Arabic"
+  - type: input
+    id: app
+    attributes:
+      label: "Meeting app · برنامج الميتنج"
+      placeholder: "Zoom, Teams, Google Meet…"
+  - type: input
+    id: mac
+    attributes:
+      label: "Mac and macOS version · الماك ونسخة macOS"
+      placeholder: "MacBook Air M2, macOS 26.4"
+  - type: textarea
+    id: shot
+    attributes:
+      label: "Screenshot (optional) · صورة للشاشة (اختياري)"
+      description: "Drag an image here. Hide anything private first. · اسحب الصورة هنا، وخبّي أي حاجة خاصة الأول."

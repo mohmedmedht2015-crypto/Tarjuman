@@ -5,6 +5,16 @@ import Speech
 import SwiftUI
 import Translation
 
+/// Interface language: Arabic when the Mac's first language is Arabic, English otherwise.
+enum UI {
+    static let ar: Bool = {
+        if let o = UserDefaults.standard.string(forKey: "uiLanguage") { return o == "ar" }
+        return Locale.preferredLanguages.first?.hasPrefix("ar") ?? false
+    }()
+    static var dir: LayoutDirection { ar ? .rightToLeft : .leftToRight }
+}
+func L(_ ar: String, _ en: String) -> String { UI.ar ? ar : en }
+
 struct Line: Identifiable, Equatable {
     let id = UUID()
     var time = Date()
@@ -27,7 +37,7 @@ final class Model: ObservableObject {
     @Published var source: String = UserDefaults.standard.string(forKey: "source") ?? "en_US" {
         didSet { UserDefaults.standard.set(source, forKey: "source"); if running { restart() } }
     }
-    @Published var target: String = UserDefaults.standard.string(forKey: "target") ?? "ar" {
+    @Published var target: String = UserDefaults.standard.string(forKey: "target") ?? Model.defaultTarget {
         didSet { UserDefaults.standard.set(target, forKey: "target"); updateConfig() }
     }
     @Published var config: TranslationSession.Configuration?
@@ -42,7 +52,14 @@ final class Model: ObservableObject {
     private let engine = Engine()
     private var pendingCont: AsyncStream<Line>.Continuation?
 
-    static let namer = Locale(identifier: "ar")
+    /// First non-English language of the Mac, otherwise Arabic.
+    static let defaultTarget: String = {
+        for id in Locale.preferredLanguages {
+            if let c = Locale(identifier: id).language.languageCode?.identifier, c != "en" { return c }
+        }
+        return "ar"
+    }()
+    static let namer = Locale(identifier: UI.ar ? "ar" : "en")
     static func name(_ id: String) -> String { namer.localizedString(forIdentifier: id) ?? id }
     var sourceLanguage: Locale.Language { Locale(identifier: source).language }
     var targetLanguage: Locale.Language { Locale.Language(identifier: target) }
@@ -60,6 +77,7 @@ final class Model: ObservableObject {
         var seen = Set<String>(); var t: [String] = []
         for l in tl { let id = l.minimalIdentifier; if seen.insert(id).inserted { t.append(id) } }
         targets = t.sorted { Model.name($0) < Model.name($1) }
+        if !targets.contains(target) { target = targets.first { $0.hasPrefix(target) } ?? (targets.contains("ar") ? "ar" : targets.first ?? "ar") }
         if !sources.contains(source) { source = sources.first { $0.hasPrefix("en") } ?? sources.first ?? "en_US" }
         updateConfig()
     }
@@ -82,7 +100,7 @@ final class Model: ObservableObject {
 
     func start(keepStatus: Bool = false) {
         running = true
-        if !keepStatus { status = "بجهّز…" }
+        if !keepStatus { status = L("بجهّز…", "Getting ready…") }
         hint = ""; lowConf = []
         updateConfig()
         watchSystem()
@@ -112,10 +130,10 @@ final class Model: ObservableObject {
         recoveries += 1
         if recoveries > 3 {
             stop()
-            status = "السماع وقف أكتر من مرة. اضغط «ابدأ الترجمة» تاني، ولو اتكررت اقفل البرنامج وافتحه."
+            status = L("السماع وقف أكتر من مرة. اضغط «ابدأ الترجمة» تاني، ولو اتكررت اقفل البرنامج وافتحه.", "Listening stopped several times. Press “Start translating” again. If it keeps happening, quit and reopen Tarjuman.")
             return
         }
-        status = "السماع وقف لحظة، برجّعه…"
+        status = L("السماع وقف لحظة، برجّعه…", "Listening paused for a moment, restarting…")
         live = ""
         Task {
             await engine.stop()
@@ -165,14 +183,14 @@ final class Model: ObservableObject {
         md += "\(Model.name(source)) → \(Model.name(target))\n\n"
         for l in lines {
             md += "[\(tf.string(from: l.time))]\n"
-            md += (l.mine ? "أنا: " : "") + "\(l.english)\n"
+            md += (l.mine ? L("أنا: ", "Me: ") : "") + "\(l.english)\n"
             if !sameLanguage, let ar = l.arabic { md += "\(ar)\n" }
             md += "\n"
         }
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Tarjuman")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("Meeting \(df.string(from: start)).txt")
-        do { try md.write(to: url, atomically: true, encoding: .utf8); return url } catch { status = "ماقدرتش أحفظ الملف في Documents › Tarjuman. اتأكد إن فيه مساحة على الماك وجرّب تاني."; return nil }
+        do { try md.write(to: url, atomically: true, encoding: .utf8); return url } catch { status = L("ماقدرتش أحفظ الملف في Documents › Tarjuman. اتأكد إن فيه مساحة على الماك وجرّب تاني.", "Couldn't save the file to Documents › Tarjuman. Make sure your Mac has free space and try again."); return nil }
     }
 
     func copyTranscript() {
@@ -198,7 +216,7 @@ final class Model: ObservableObject {
         lowConf.append(c); if lowConf.count > 6 { lowConf.removeFirst() }
         let avg = lowConf.reduce(0, +) / Double(lowConf.count)
         if lowConf.count >= 4 && avg < 0.4 {
-            hint = "الكلام مش واضح لي. اتأكد إن المتكلم بيتكلم \(Model.name(source))، أو غيّر لغة الكلام من فوق."
+            hint = L("الكلام مش واضح لي. اتأكد إن المتكلم بيتكلم \(Model.name(source))، أو غيّر لغة الكلام من فوق.", "I can't make out the speech. Make sure the speaker is using \(Model.name(source)), or change the spoken language at the top.")
         } else if avg >= 0.55 { hint = "" }
     }
 
@@ -247,7 +265,7 @@ final class Pipeline: @unchecked Sendable {
             throw TarjumanError.unsupportedLanguage
         }
         if let req = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
-            onStatus("بنزّل ملف اللغة مرة واحدة بس، استنى ثواني…")
+            onStatus(L("بنزّل ملف اللغة مرة واحدة بس، استنى ثواني…", "Downloading the language file (only once). This takes a few seconds…"))
             do { try await req.downloadAndInstall() } catch { throw TarjumanError.downloadFailed }
         }
         targetFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module])
@@ -300,19 +318,19 @@ final class Engine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Senda
     static func explain(_ e: Error) -> String {
         if let t = e as? TarjumanError {
             switch t {
-            case .unsupportedLanguage: return "اللغة دي لسه مش مدعومة للسماع على الماك. اختار لغة تانية للمتكلم."
-            case .downloadFailed: return "محتاج إنترنت مرة واحدة عشان أنزّل ملف اللغة. اتأكد من النت واضغط «ابدأ الترجمة» تاني."
-            case .noDisplay: return "مش لاقي شاشة أسمع منها الصوت. افتح غطا الماك أو وصّل الشاشة وجرّب تاني."
+            case .unsupportedLanguage: return L("اللغة دي لسه مش مدعومة للسماع على الماك. اختار لغة تانية للمتكلم.", "Your Mac can't listen in this language yet. Pick another spoken language.")
+            case .downloadFailed: return L("محتاج إنترنت مرة واحدة عشان أنزّل ملف اللغة. اتأكد من النت واضغط «ابدأ الترجمة» تاني.", "I need internet once to download the language file. Check your connection and press “Start translating” again.")
+            case .noDisplay: return L("مش لاقي شاشة أسمع منها الصوت. افتح غطا الماك أو وصّل الشاشة وجرّب تاني.", "No display found to capture audio from. Open your Mac's lid or connect a display and try again.")
             }
         }
         let s = "\(e)"
         if s.contains("declined") || s.contains("TCC") || s.contains("-3801") {
-            return "محتاج إذن «تسجيل الشاشة والصوت». افتح System Settings › Privacy & Security، وفعّل ترجمان، وبعدها افتح البرنامج تاني."
+            return L("محتاج إذن «تسجيل الشاشة والصوت». افتح System Settings › Privacy & Security، وفعّل ترجمان، وبعدها افتح البرنامج تاني.", "Tarjuman needs “Screen & System Audio Recording” permission. Open System Settings › Privacy & Security, turn on Tarjuman, then reopen the app.")
         }
         if s.lowercased().contains("microphone") || s.contains("-3805") {
-            return "محتاج إذن الميكروفون عشان أسمع صوتك. فعّله من System Settings › Privacy & Security › Microphone، أو اقفل «اسمع صوتي»."
+            return L("محتاج إذن الميكروفون عشان أسمع صوتك. فعّله من System Settings › Privacy & Security › Microphone، أو اقفل «اسمع صوتي».", "Tarjuman needs microphone permission to hear your voice. Turn it on in System Settings › Privacy & Security › Microphone, or turn off “Also hear my voice”.")
         }
-        return "حصلت مشكلة ووقف السماع. اضغط «ابدأ الترجمة» تاني، ولو اتكررت اقفل البرنامج وافتحه."
+        return L("حصلت مشكلة ووقف السماع. اضغط «ابدأ الترجمة» تاني، ولو اتكررت اقفل البرنامج وافتحه.", "Something went wrong and listening stopped. Press “Start translating” again. If it keeps happening, quit and reopen Tarjuman.")
     }
 
     func start(locale: Locale, includeMic: Bool,

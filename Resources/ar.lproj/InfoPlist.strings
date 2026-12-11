@@ -1,0 +1,3 @@
+"NSSpeechRecognitionUsageDescription" = "يحوّل كلام الميتنج إلى نص على جهازك فقط.";
+"NSAudioCaptureUsageDescription" = "يسمع صوت الجهاز ليترجمه لك.";
+"NSMicrophoneUsageDescription" = "يسمع صوتك لو فعّلت «اسمع صوتي»، عشان يكتب كلامك في الملف.";

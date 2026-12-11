@@ -1,0 +1,11 @@
+name: "Idea · فكرة"
+description: "Suggest something that would make Tarjuman better · اقترح حاجة تخلّي ترجمان أحسن"
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: "Your idea · فكرتك"
+      description: "What would you like, and when would it help you? · عايز إيه، وهيفيدك في إيه؟"
+    validations:
+      required: true

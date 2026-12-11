@@ -1,0 +1,3 @@
+"NSSpeechRecognitionUsageDescription" = "Turns meeting speech into text, on your Mac only.";
+"NSAudioCaptureUsageDescription" = "Listens to your Mac's audio so it can translate it for you.";
+"NSMicrophoneUsageDescription" = "Hears your voice when “Also hear my voice” is on, so your words are in the transcript.";
