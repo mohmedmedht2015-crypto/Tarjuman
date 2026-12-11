@@ -64,6 +64,12 @@ struct ContentView: View {
                 IconButton(symbol: "minus", help: "إخفاء الشباك (رجّعه من أيقونة المنيو بار)") { Win.panel?.orderOut(nil) }
                 IconButton(symbol: "textformat.size.smaller", help: "تصغير الخط") { model.fontSize = max(14, model.fontSize - 2) }
                 IconButton(symbol: "textformat.size.larger", help: "تكبير الخط") { model.fontSize = min(40, model.fontSize + 2) }
+                IconButton(symbol: "square.and.arrow.down", help: "احفظ الكلام كملف (Documents › Tarjuman)") {
+                    if let url = model.exportTranscript() { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                }
+                .disabled(model.lines.isEmpty)
+                IconButton(symbol: "doc.on.doc", help: "انسخ الكلام كله") { model.copyTranscript() }
+                    .disabled(model.lines.isEmpty)
                 IconButton(symbol: "trash", help: "امسح الكلام") { withAnimation { model.clear() } }
                     .disabled(model.lines.isEmpty)
             }

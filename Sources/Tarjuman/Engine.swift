@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import ScreenCaptureKit
 import Speech
@@ -6,6 +7,7 @@ import Translation
 
 struct Line: Identifiable, Equatable {
     let id = UUID()
+    var time = Date()
     var english: String
     var arabic: String?
 }
@@ -108,6 +110,32 @@ final class Model: ObservableObject {
         ]
         live = "And what would you change in our current app"
         running = true; startedAt = Date().addingTimeInterval(-754); level = 0.45
+    }
+
+    /// Saves the conversation as a Markdown file in ~/Documents/Tarjuman and returns its URL.
+    func exportTranscript() -> URL? {
+        guard !lines.isEmpty else { return nil }
+        let df = DateFormatter(); df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "yyyy-MM-dd HH.mm"
+        let tf = DateFormatter(); tf.locale = Locale(identifier: "en_US_POSIX"); tf.dateFormat = "HH:mm:ss"
+        let start = lines.first!.time
+        var md = "# Tarjuman · \(df.string(from: start))\n\n"
+        md += "\(Model.name(source)) → \(Model.name(target))\n\n"
+        for l in lines {
+            md += "**\(tf.string(from: l.time))**  \n"
+            md += "\(l.english)  \n"
+            if !sameLanguage, let ar = l.arabic { md += "\(ar)\n" }
+            md += "\n"
+        }
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Tarjuman")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("Meeting \(df.string(from: start)).md")
+        do { try md.write(to: url, atomically: true, encoding: .utf8); return url } catch { status = "ماقدرتش أحفظ: \(error.localizedDescription)"; return nil }
+    }
+
+    func copyTranscript() {
+        let text = lines.map { sameLanguage ? $0.english : "\($0.english)\n\($0.arabic ?? "")" }.joined(separator: "\n\n")
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
     }
 
     func clear() { lines.removeAll(); live = "" }
