@@ -13,7 +13,7 @@
 - Speech recognition and translation run on your Mac with Apple's built-in models. No account, no internet after the first language download, no recording.
 - Around 20 languages to listen to and to translate into, including English, Arabic, French, German, Spanish, Turkish, Chinese and Japanese.
 - The window hides itself from screen sharing.
-- Save the whole conversation as a text file (Documents › Tarjuman) or copy it, any time.
+- Save the whole conversation as a .txt file (Documents › Tarjuman) or copy it, any time.
 
 ## Install
 

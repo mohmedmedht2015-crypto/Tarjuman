@@ -119,17 +119,17 @@ final class Model: ObservableObject {
         df.dateFormat = "yyyy-MM-dd HH.mm"
         let tf = DateFormatter(); tf.locale = Locale(identifier: "en_US_POSIX"); tf.dateFormat = "HH:mm:ss"
         let start = lines.first!.time
-        var md = "# Tarjuman · \(df.string(from: start))\n\n"
+        var md = "Tarjuman · \(df.string(from: start))\n"
         md += "\(Model.name(source)) → \(Model.name(target))\n\n"
         for l in lines {
-            md += "**\(tf.string(from: l.time))**  \n"
-            md += "\(l.english)  \n"
+            md += "[\(tf.string(from: l.time))]\n"
+            md += "\(l.english)\n"
             if !sameLanguage, let ar = l.arabic { md += "\(ar)\n" }
             md += "\n"
         }
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Tarjuman")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("Meeting \(df.string(from: start)).md")
+        let url = dir.appendingPathComponent("Meeting \(df.string(from: start)).txt")
         do { try md.write(to: url, atomically: true, encoding: .utf8); return url } catch { status = "ماقدرتش أحفظ: \(error.localizedDescription)"; return nil }
     }
 
