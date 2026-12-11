@@ -10,6 +10,7 @@ struct Line: Identifiable, Equatable {
     var time = Date()
     var english: String
     var arabic: String?
+    var mine = false
 }
 
 @MainActor
@@ -30,6 +31,13 @@ final class Model: ObservableObject {
         didSet { UserDefaults.standard.set(target, forKey: "target"); updateConfig() }
     }
     @Published var config: TranslationSession.Configuration?
+    @Published var hint = ""
+    @Published var includeMic: Bool = UserDefaults.standard.bool(forKey: "includeMic") {
+        didSet { UserDefaults.standard.set(includeMic, forKey: "includeMic"); if running { restart() } }
+    }
+    private var recoveries = 0
+    private var lowConf: [Double] = []
+    private var observers: [NSObjectProtocol] = []
 
     private let engine = Engine()
     private var pendingCont: AsyncStream<Line>.Continuation?
@@ -70,27 +78,60 @@ final class Model: ObservableObject {
 
     func toggle() { running ? stop() : start() }
 
-    func restart() { Task { await engine.stop(); start() } }
+    func restart() { Task { await engine.stop(); start(keepStatus: true) } }
 
-    func start() {
+    func start(keepStatus: Bool = false) {
         running = true
-        status = "بجهّز…"
+        if !keepStatus { status = "بجهّز…" }
+        hint = ""; lowConf = []
         updateConfig()
+        watchSystem()
         Task {
             do {
-                startedAt = Date()
-                try await engine.start(locale: Locale(identifier: source),
+                if startedAt == nil { startedAt = Date() }
+                try await engine.start(locale: Locale(identifier: source), includeMic: includeMic,
                     onLevel: { l in Task { @MainActor in self.level = l } },
                     onStatus: { s in Task { @MainActor in self.status = s } },
                     onVolatile: { t in Task { @MainActor in self.live = t } },
-                    onFinal: { t in Task { @MainActor in self.addFinal(t) } })
+                    onFinal: { t, c, mine in Task { @MainActor in self.addFinal(t, confidence: c, mine: mine) } },
+                    onStreamStopped: { Task { @MainActor in self.recover() } })
                 status = ""
+                recoveries = 0
             } catch {
+                if keepStatus && recoveries < 3 { recover(); return }
                 running = false
                 startedAt = nil
                 status = Engine.explain(error)
             }
         }
+    }
+
+    /// The capture or the speech model stopped on its own (sleep, display change, system hiccup): start again quietly.
+    func recover() {
+        guard running else { return }
+        recoveries += 1
+        if recoveries > 3 {
+            stop()
+            status = "السماع وقف أكتر من مرة. اضغط «ابدأ الترجمة» تاني، ولو اتكررت اقفل البرنامج وافتحه."
+            return
+        }
+        status = "السماع وقف لحظة، برجّعه…"
+        live = ""
+        Task {
+            await engine.stop()
+            try? await Task.sleep(for: .seconds(Double(recoveries)))
+            if running { start(keepStatus: true) }
+        }
+    }
+
+    /// Restart after the Mac wakes up or the displays change, since capture stops then.
+    private func watchSystem() {
+        guard observers.isEmpty else { return }
+        let ws = NSWorkspace.shared.notificationCenter
+        observers.append(ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in guard let self, self.running else { return }; self.recoveries = 0; self.recover() } })
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in guard let self, self.running else { return }; self.recoveries = 0; self.recover() } })
     }
 
     func stop() {
@@ -99,6 +140,7 @@ final class Model: ObservableObject {
         level = 0
         live = ""
         status = ""
+        hint = ""
         Task { await engine.stop() }
     }
 
@@ -123,14 +165,14 @@ final class Model: ObservableObject {
         md += "\(Model.name(source)) → \(Model.name(target))\n\n"
         for l in lines {
             md += "[\(tf.string(from: l.time))]\n"
-            md += "\(l.english)\n"
+            md += (l.mine ? "أنا: " : "") + "\(l.english)\n"
             if !sameLanguage, let ar = l.arabic { md += "\(ar)\n" }
             md += "\n"
         }
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Tarjuman")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("Meeting \(df.string(from: start)).txt")
-        do { try md.write(to: url, atomically: true, encoding: .utf8); return url } catch { status = "ماقدرتش أحفظ: \(error.localizedDescription)"; return nil }
+        do { try md.write(to: url, atomically: true, encoding: .utf8); return url } catch { status = "ماقدرتش أحفظ الملف في Documents › Tarjuman. اتأكد إن فيه مساحة على الماك وجرّب تاني."; return nil }
     }
 
     func copyTranscript() {
@@ -140,14 +182,24 @@ final class Model: ObservableObject {
 
     func clear() { lines.removeAll(); live = "" }
 
-    private func addFinal(_ text: String) {
+    private func addFinal(_ text: String, confidence: Double?, mine: Bool) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        live = ""
+        if !mine { live = "" }
         guard t.count > 1 else { return }
-        let line = Line(english: t)
+        if !mine, let c = confidence { checkLanguage(c) }
+        let line = Line(english: t, mine: mine)
         lines.append(line)
         if lines.count > 200 { lines.removeFirst(lines.count - 200) }
         if sameLanguage { setArabic(line.id, t) } else { pendingCont?.yield(line) }
+    }
+
+    /// Low recognition confidence for a while usually means the speaker uses another language (or audio is too quiet).
+    private func checkLanguage(_ c: Double) {
+        lowConf.append(c); if lowConf.count > 6 { lowConf.removeFirst() }
+        let avg = lowConf.reduce(0, +) / Double(lowConf.count)
+        if lowConf.count >= 4 && avg < 0.4 {
+            hint = "الكلام مش واضح لي. اتأكد إن المتكلم بيتكلم \(Model.name(source))، أو غيّر لغة الكلام من فوق."
+        } else if avg >= 0.55 { hint = "" }
     }
 
     func setArabic(_ id: UUID, _ ar: String) {
@@ -155,112 +207,72 @@ final class Model: ObservableObject {
     }
 }
 
-final class Engine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-    private var stream: SCStream?
+/// One speech pipeline: audio buffers in, text out (one per audio source).
+final class Pipeline: @unchecked Sendable {
     private var analyzer: SpeechAnalyzer?
     private var inputCont: AsyncStream<AnalyzerInput>.Continuation?
     private var resultsTask: Task<Void, Never>?
     private var converter: AVAudioConverter?
     private var targetFormat: AVAudioFormat?
-    private let audioQueue = DispatchQueue(label: "tarjuman.audio")
-
-    static func explain(_ e: Error) -> String {
-        let s = "\(e)"
-        if s.contains("declined") || s.contains("TCC") || s.contains("-3801") {
-            return "محتاج إذن «تسجيل الشاشة والصوت» من System Settings › Privacy & Security، وبعدها افتح البرنامج تاني."
-        }
-        return "حصلت مشكلة: \(e.localizedDescription)"
-    }
-
-    private var onLevel: ((Float) -> Void)?
-    private var lastLevel = Date.distantPast
+    private var confidences: [Double] = []
 
     func start(locale requested: Locale,
-               onLevel: @escaping (Float) -> Void,
                onStatus: @escaping (String) -> Void,
                onVolatile: @escaping (String) -> Void,
-               onFinal: @escaping (String) -> Void) async throws {
-        self.onLevel = onLevel
-        // 1. Speech model (on-device). SpeechTranscriber first, DictationTranscriber for the rest (e.g. Arabic).
+               onFinal: @escaping (String, Double?) -> Void,
+               onFailure: @escaping () -> Void) async throws {
         let module: any SpeechModule
+        func handle(_ text: AttributedString, _ isFinal: Bool) {
+            let t = String(text.characters)
+            guard isFinal else { onVolatile(t); return }
+            var sum = 0.0, n = 0.0
+            for run in text.runs { if let c = run.transcriptionConfidence { let w = Double(text[run.range].characters.count); sum += c * w; n += w } }
+            onFinal(t, n > 0 ? sum / n : nil)
+        }
         if let loc = await SpeechTranscriber.supportedLocale(equivalentTo: requested) {
-            let tr = SpeechTranscriber(locale: loc, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
+            let tr = SpeechTranscriber(locale: loc, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [.transcriptionConfidence])
             module = tr
             resultsTask = Task {
-                do { for try await r in tr.results { let t = String(r.text.characters); r.isFinal ? onFinal(t) : onVolatile(t) } }
-                catch { onStatus("وقف التحويل لنص: \(error.localizedDescription)") }
+                do { for try await r in tr.results { handle(r.text, r.isFinal) } }
+                catch { if !Task.isCancelled { onFailure() } }
             }
         } else if let loc = await DictationTranscriber.supportedLocale(equivalentTo: requested) {
-            let tr = DictationTranscriber(locale: loc, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [.volatileResults, .frequentFinalization], attributeOptions: [])
+            let tr = DictationTranscriber(locale: loc, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [.volatileResults, .frequentFinalization], attributeOptions: [.transcriptionConfidence])
             module = tr
             resultsTask = Task {
-                do { for try await r in tr.results { let t = String(r.text.characters); r.isFinal ? onFinal(t) : onVolatile(t) } }
-                catch { onStatus("وقف التحويل لنص: \(error.localizedDescription)") }
+                do { for try await r in tr.results { handle(r.text, r.isFinal) } }
+                catch { if !Task.isCancelled { onFailure() } }
             }
         } else {
-            throw NSError(domain: "Tarjuman", code: 2, userInfo: [NSLocalizedDescriptionKey: "اللغة دي مش مدعومة للسماع"])
+            throw TarjumanError.unsupportedLanguage
         }
         if let req = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
-            onStatus("بنزّل ملف اللغة (مرة واحدة بس)…")
-            try await req.downloadAndInstall()
+            onStatus("بنزّل ملف اللغة مرة واحدة بس، استنى ثواني…")
+            do { try await req.downloadAndInstall() } catch { throw TarjumanError.downloadFailed }
         }
         targetFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module])
-
         let (input, cont) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(400))
         inputCont = cont
         let analyzer = SpeechAnalyzer(modules: [module])
         self.analyzer = analyzer
-
         try await analyzer.start(inputSequence: input)
-
-        // 2. System audio capture (works with headphones too)
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-        guard let display = content.displays.first else { throw NSError(domain: "Tarjuman", code: 1) }
-        let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
-        let cfg = SCStreamConfiguration()
-        cfg.capturesAudio = true
-        cfg.excludesCurrentProcessAudio = true
-        cfg.sampleRate = 48000
-        cfg.channelCount = 1
-        cfg.width = 2; cfg.height = 2
-        cfg.minimumFrameInterval = CMTime(value: 1, timescale: 1)
-        let s = SCStream(filter: filter, configuration: cfg, delegate: self)
-        try s.addStreamOutput(self, type: .audio, sampleHandlerQueue: audioQueue)
-        try await s.startCapture()
-        stream = s
     }
 
     func stop() async {
-        try? await stream?.stopCapture()
-        stream = nil
         inputCont?.finish(); inputCont = nil
         try? await analyzer?.finalizeAndFinishThroughEndOfInput()
         analyzer = nil
         resultsTask?.cancel(); resultsTask = nil
         converter = nil
-        onLevel = nil
     }
 
-    func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .audio, sb.isValid, let cont = inputCont,
-              let desc = CMSampleBufferGetFormatDescription(sb) else { return }
-        let srcFormat = AVAudioFormat(cmAudioFormatDescription: desc)
-        let frames = AVAudioFrameCount(CMSampleBufferGetNumSamples(sb))
-        guard frames > 0, let src = AVAudioPCMBuffer(pcmFormat: srcFormat, frameCapacity: frames) else { return }
-        src.frameLength = frames
-        guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sb, at: 0, frameCount: Int32(frames), into: src.mutableAudioBufferList) == noErr else { return }
-        if let ch = src.floatChannelData, Date().timeIntervalSince(lastLevel) > 0.08 {
-            lastLevel = Date()
-            var sum: Float = 0
-            for i in 0..<Int(frames) { sum += ch[0][i] * ch[0][i] }
-            let rms = sqrt(sum / Float(frames))
-            onLevel?(min(1, rms * 8))
-        }
-
+    func feed(_ src: AVAudioPCMBuffer) {
+        guard let cont = inputCont else { return }
+        let srcFormat = src.format
         guard let dst = targetFormat, dst != srcFormat else { cont.yield(AnalyzerInput(buffer: src)); return }
         if converter == nil || converter?.inputFormat != srcFormat { converter = AVAudioConverter(from: srcFormat, to: dst) }
         guard let conv = converter else { return }
-        let cap = AVAudioFrameCount(Double(frames) * dst.sampleRate / srcFormat.sampleRate) + 64
+        let cap = AVAudioFrameCount(Double(src.frameLength) * dst.sampleRate / srcFormat.sampleRate) + 64
         guard let out = AVAudioPCMBuffer(pcmFormat: dst, frameCapacity: cap) else { return }
         var fed = false
         var err: NSError?
@@ -270,8 +282,102 @@ final class Engine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Senda
         }
         if err == nil, out.frameLength > 0 { cont.yield(AnalyzerInput(buffer: out)) }
     }
+}
+
+enum TarjumanError: Error { case unsupportedLanguage, downloadFailed, noDisplay }
+
+final class Engine: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+    private var stream: SCStream?
+    private let them = Pipeline()
+    private let me = Pipeline()
+    private var micOn = false
+    private let audioQueue = DispatchQueue(label: "tarjuman.audio")
+    private var onLevel: ((Float) -> Void)?
+    private var onStreamStopped: (() -> Void)?
+    private var lastLevel = Date.distantPast
+
+    /// Plain-language explanation for anything that goes wrong.
+    static func explain(_ e: Error) -> String {
+        if let t = e as? TarjumanError {
+            switch t {
+            case .unsupportedLanguage: return "اللغة دي لسه مش مدعومة للسماع على الماك. اختار لغة تانية للمتكلم."
+            case .downloadFailed: return "محتاج إنترنت مرة واحدة عشان أنزّل ملف اللغة. اتأكد من النت واضغط «ابدأ الترجمة» تاني."
+            case .noDisplay: return "مش لاقي شاشة أسمع منها الصوت. افتح غطا الماك أو وصّل الشاشة وجرّب تاني."
+            }
+        }
+        let s = "\(e)"
+        if s.contains("declined") || s.contains("TCC") || s.contains("-3801") {
+            return "محتاج إذن «تسجيل الشاشة والصوت». افتح System Settings › Privacy & Security، وفعّل ترجمان، وبعدها افتح البرنامج تاني."
+        }
+        if s.lowercased().contains("microphone") || s.contains("-3805") {
+            return "محتاج إذن الميكروفون عشان أسمع صوتك. فعّله من System Settings › Privacy & Security › Microphone، أو اقفل «اسمع صوتي»."
+        }
+        return "حصلت مشكلة ووقف السماع. اضغط «ابدأ الترجمة» تاني، ولو اتكررت اقفل البرنامج وافتحه."
+    }
+
+    func start(locale: Locale, includeMic: Bool,
+               onLevel: @escaping (Float) -> Void,
+               onStatus: @escaping (String) -> Void,
+               onVolatile: @escaping (String) -> Void,
+               onFinal: @escaping (String, Double?, Bool) -> Void,
+               onStreamStopped: @escaping () -> Void) async throws {
+        self.onLevel = onLevel
+        self.onStreamStopped = onStreamStopped
+        try await them.start(locale: locale, onStatus: onStatus, onVolatile: onVolatile,
+                             onFinal: { t, c in onFinal(t, c, false) }, onFailure: onStreamStopped)
+        micOn = includeMic
+        if includeMic {
+            try await me.start(locale: locale, onStatus: onStatus, onVolatile: { _ in },
+                               onFinal: { t, c in onFinal(t, c, true) }, onFailure: onStreamStopped)
+        }
+        // System audio capture (works with headphones too) + optional microphone
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        guard let display = content.displays.first else { throw TarjumanError.noDisplay }
+        let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
+        let cfg = SCStreamConfiguration()
+        cfg.capturesAudio = true
+        cfg.excludesCurrentProcessAudio = true
+        cfg.sampleRate = 48000
+        cfg.channelCount = 1
+        cfg.width = 2; cfg.height = 2
+        cfg.minimumFrameInterval = CMTime(value: 1, timescale: 1)
+        if includeMic { cfg.captureMicrophone = true }
+        let s = SCStream(filter: filter, configuration: cfg, delegate: self)
+        try s.addStreamOutput(self, type: .audio, sampleHandlerQueue: audioQueue)
+        if includeMic { try s.addStreamOutput(self, type: .microphone, sampleHandlerQueue: audioQueue) }
+        try await s.startCapture()
+        stream = s
+    }
+
+    func stop() async {
+        onStreamStopped = nil
+        try? await stream?.stopCapture()
+        stream = nil
+        await them.stop()
+        await me.stop()
+        onLevel = nil
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .audio || type == .microphone, sb.isValid,
+              let desc = CMSampleBufferGetFormatDescription(sb) else { return }
+        let srcFormat = AVAudioFormat(cmAudioFormatDescription: desc)
+        let frames = AVAudioFrameCount(CMSampleBufferGetNumSamples(sb))
+        guard frames > 0, let src = AVAudioPCMBuffer(pcmFormat: srcFormat, frameCapacity: frames) else { return }
+        src.frameLength = frames
+        guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sb, at: 0, frameCount: Int32(frames), into: src.mutableAudioBufferList) == noErr else { return }
+        if type == .microphone { if micOn { me.feed(src) }; return }
+        if let ch = src.floatChannelData, Date().timeIntervalSince(lastLevel) > 0.08 {
+            lastLevel = Date()
+            var sum: Float = 0
+            for i in 0..<Int(frames) { sum += ch[0][i] * ch[0][i] }
+            onLevel?(min(1, sqrt(sum / Float(frames)) * 8))
+        }
+        them.feed(src)
+    }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        inputCont?.finish()
+        let cb = onStreamStopped
+        DispatchQueue.main.async { cb?() }
     }
 }

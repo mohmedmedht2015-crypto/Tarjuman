@@ -27,6 +27,16 @@ struct ContentView: View {
             } else {
                 transcript
             }
+            if !(model.lines.isEmpty && model.live.isEmpty), !(model.status.isEmpty && model.hint.isEmpty) {
+                Text(model.status.isEmpty ? model.hint : model.status)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(T.ink)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Capsule().fill(Color.orange.opacity(0.22)))
+                    .padding(.horizontal, 16).padding(.top, 6)
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
             footer
         }
         .environment(\.colorScheme, .dark)
@@ -40,7 +50,7 @@ struct ContentView: View {
         .onHover { hover = $0 }
         .translationTask(model.config) { session in
             do { try await session.prepareTranslation() } catch {
-                await MainActor.run { model.status = "الترجمة محتاجة تنزيل اللغة: \(error.localizedDescription)" }
+                await MainActor.run { model.status = "محتاج أنزّل ملف الترجمة للغة دي مرة واحدة. اتأكد من النت وجرّب تاني." }
             }
             let pending = await MainActor.run { model.newPending() }
             for await line in pending {
@@ -62,6 +72,8 @@ struct ContentView: View {
             Spacer(minLength: 4)
             HStack(spacing: 2) {
                 IconButton(symbol: "minus", help: "إخفاء الشباك (رجّعه من أيقونة المنيو بار)") { Win.panel?.orderOut(nil) }
+                IconButton(symbol: model.includeMic ? "mic.fill" : "mic.slash", help: model.includeMic ? "بيسمع صوتك كمان (اقفلها لو مش لابس سماعة)" : "اسمع صوتي كمان") { model.includeMic.toggle() }
+                    .foregroundStyle(model.includeMic ? T.mint : T.ink)
                 IconButton(symbol: "textformat.size.smaller", help: "تصغير الخط") { model.fontSize = max(14, model.fontSize - 2) }
                 IconButton(symbol: "textformat.size.larger", help: "تكبير الخط") { model.fontSize = min(40, model.fontSize + 2) }
                 IconButton(symbol: "square.and.arrow.down", help: "احفظ الكلام كملف (Documents › Tarjuman)") {
@@ -159,6 +171,10 @@ struct LineView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
+            if line.mine {
+                Text("أنا").font(.system(size: 11, weight: .bold)).foregroundStyle(T.mint)
+                    .frame(maxWidth: .infinity, alignment: model.targetIsRTL ? .trailing : .leading)
+            }
             Group {
                 if let ar = line.arabic {
                     Text(ar)
