@@ -54,3 +54,7 @@ Needs Xcode 26.4 or newer. Set `SIGN_ID` to your signing identity if you have on
 **التثبيت:** نزّل Tarjuman.zip من صفحة Releases، وافتحه، واسحب البرنامج لفولدر Applications. أول مرة تفتحه، روح System Settings › Privacy & Security ودوس **Open Anyway**. ولما تدوس «ابدأ الترجمة»، وافق على إذن تسجيل الشاشة والصوت، واقفل البرنامج وافتحه تاني.
 
 محتاج ماك بمعالج Apple (M1 أو أحدث) و macOS 26.4 أو أحدث.
+
+## License
+
+MIT © 2026 Mohammad Medhat. استخدمه وعدّل عليه براحتك، بس اذكر اسمي.
