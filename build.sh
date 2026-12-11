@@ -11,5 +11,9 @@ cp .build/release/Tarjuman "$APP/Contents/MacOS/"
 cp Info.plist "$APP/Contents/"
 cp Tarjuman.icns "$APP/Contents/Resources/"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
-codesign --force --sign "${SIGN_ID:--}" "$APP"
+if [[ "${SIGN_ID:--}" == "-" ]]; then
+  codesign --force --sign - "$APP"
+else
+  codesign --force --options runtime --timestamp --entitlements Tarjuman.entitlements --sign "$SIGN_ID" "$APP"
+fi
 echo "built $APP"
